@@ -249,10 +249,8 @@ await check('Coordonnées Acheteurs : société, badge actif, SIRET, NAF, date d
   assert.equal(document.getElementById('buyer-nom').value, 'RICHARD');
 });
 
-await check('Localisation et Vue satellite : cartes initialisées, coordonnées, altitude et lien Google Earth', () => {
-  assert.match(document.getElementById('loc-address').textContent, /4 Rue du Lavoir, 13340 Rognac, France/);
-  assert.equal(document.getElementById('loc-coords').textContent, '43.4538° N, 5.1921° E');
-  assert.equal(document.getElementById('loc-altitude').textContent, 'Altitude : 45 m');
+await check('Localisation et Vue satellite : cartes initialisées, zone géographique et lien Google Earth', () => {
+  assert.equal(document.getElementById('loc-zone').textContent, 'Type de zone : plaine');
   assert.match(document.getElementById('btn-google-earth').href, /^https:\/\/earth\.google\.com\/web\/@43\.453800,5\.192100/);
 });
 
