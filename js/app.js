@@ -334,9 +334,7 @@ async function selectRow(row) {
   $('weather-humidity').textContent = '—';
   $('weather-precip').textContent = '—';
   $('weather-updated').textContent = '—';
-  $('loc-address').textContent = formatLocationLine(etablissement);
-  $('loc-coords').textContent = 'Localisation…';
-  $('loc-altitude').textContent = 'Altitude : …';
+  $('loc-zone').textContent = 'Type de zone : détermination…';
   resetStreetCard('Recherche d\'une vue de rue…');
 
   // Calcul initial immédiat de la surface et de l'électricité avant retour BD TOPO
@@ -361,8 +359,7 @@ async function selectRow(row) {
   updateEmbedBar();
 
   if (!position) {
-    $('loc-coords').textContent = 'Coordonnées indisponibles';
-    $('loc-altitude').textContent = 'Altitude : —';
+    $('loc-zone').textContent = 'Type de zone : indisponible';
     $('weather-temp').textContent = '—';
     $('weather-desc').textContent = 'Indisponible';
     resetStreetCard('Coordonnées GPS indisponibles');
@@ -374,7 +371,6 @@ async function selectRow(row) {
   }
 
   const { lat, lon } = position;
-  $('loc-coords').textContent = formatCoordCardinal(lat, lon, 4);
   setExternalLink($('btn-google-earth'), googleEarthUrl(lat, lon, 50));
   setExternalLink($('btn-street-view'), googleStreetViewUrl(lat, lon));
 
@@ -627,6 +623,15 @@ async function loadCommuneStats(etablissement, signal) {
 /* 4. Chargements asynchrones : Météo, Altitude, BD TOPO, Vue de rue     */
 /* ==================================================================== */
 
+function geographicZone(altitudeM) {
+  if (!Number.isFinite(Number(altitudeM))) return 'indéterminée';
+  const altitude = Number(altitudeM);
+  if (altitude >= 1800) return 'haute montagne';
+  if (altitude >= 800) return 'moyenne montagne';
+  if (altitude >= 400) return 'zone de piémont';
+  return 'plaine';
+}
+
 async function loadWeatherAndAltitude(lat, lon, signal) {
   let altitudeSet = false;
   try {
@@ -653,7 +658,7 @@ async function loadWeatherAndAltitude(lat, lon, signal) {
 
     if (Number.isFinite(Number(data.elevation))) {
       state.altitudeM = Math.round(Number(data.elevation));
-      $('loc-altitude').textContent = `Altitude : ${state.altitudeM} m`;
+      $('loc-zone').textContent = `Type de zone : ${geographicZone(state.altitudeM)}`;
       setExternalLink($('btn-google-earth'), googleEarthUrl(lat, lon, state.altitudeM));
       altitudeSet = true;
     }
@@ -668,10 +673,10 @@ async function loadWeatherAndAltitude(lat, lon, signal) {
     if (signal.aborted) return;
     if (alt != null) {
       state.altitudeM = alt;
-      $('loc-altitude').textContent = `Altitude : ${alt} m`;
+      $('loc-zone').textContent = `Type de zone : ${geographicZone(alt)}`;
       setExternalLink($('btn-google-earth'), googleEarthUrl(lat, lon, alt));
     } else {
-      $('loc-altitude').textContent = 'Altitude : —';
+      $('loc-zone').textContent = 'Type de zone : indisponible';
     }
   }
 }
@@ -1358,11 +1363,8 @@ function bindEvents() {
   });
   $('btn-embed-select')?.addEventListener('click', sendEmbedSelection);
 
-  // Copie SIRET & GPS
+  // Copie du SIRET
   $('btn-copy-siret')?.addEventListener('click', () => copyText(currentSiret(), 'SIRET'));
-  $('loc-coords')?.addEventListener('click', () => {
-    if (state.position) copyText(`${state.position.lat.toFixed(6)}, ${state.position.lon.toFixed(6)}`, 'GPS');
-  });
 
   // Logo entreprise
   $('btn-company-logo')?.addEventListener('click', openLogoModal);
