@@ -1,0 +1,80 @@
+/**
+ * responsive.css — Adaptations écrans intermédiaires, tablettes, mobiles et impression.
+ */
+
+@media (max-width: 1220px) {
+  .crm-sheet {
+    grid-template-columns: 1fr;
+  }
+
+  .crm-col-right {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    align-items: start;
+  }
+
+  .crm-accordion,
+  .card-mer {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 900px) {
+  .crm-top-pair {
+    grid-template-columns: 1fr;
+  }
+
+  .kpi-strip {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .crm-col-right {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .buyers-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .quote-mid-grid,
+  .quote-actions,
+  .finance-body,
+  .elec-body,
+  .acc-grid,
+  .modal-form-row {
+    grid-template-columns: 1fr;
+  }
+
+  .weather-body {
+    grid-template-columns: 54px 1fr;
+  }
+
+  .weather-kv {
+    grid-column: 1 / -1;
+  }
+
+  .kpi-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .search-cp {
+    flex: 1 1 130px;
+  }
+}
+
+@media print {
+  .search-toolbar,
+  .btn-show-search,
+  .embed-picker,
+  .embed-bar,
+  .toasts,
+  .crm-modal {
+    display: none !important;
+  }
+
+  body { background: #ffffff; }
+  .crm-page { max-width: none; padding: 0; }
+}

@@ -1,0 +1,726 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fiche Entreprise — Qualification &amp; Localisation</title>
+  <meta name="description" content="Fiche de qualification d'entreprise française : coordonnées acheteurs, localisation GPS, vue satellite IGN, vue de la rue, météo, note financière, consommation électrique et indicateurs de site.">
+  <meta name="theme-color" content="#1e6db5">
+  <meta name="color-scheme" content="light">
+  <link rel="icon" type="image/svg+xml" href="assets/logo/favicon.svg">
+
+  <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/responsive.css">
+  <link rel="stylesheet" href="css/embed.css">
+</head>
+<body>
+  <noscript>
+    <div class="boot-banner">Cette application nécessite JavaScript. Activez-le puis rechargez la page.</div>
+  </noscript>
+  <div id="boot-error" class="boot-banner" hidden></div>
+
+  <!-- ================= BARRE DE RECHERCHE COMPACTE & MASQUABLE ================= -->
+  <header id="search-toolbar" class="search-toolbar" aria-label="Recherche d'entreprise">
+    <form id="search-form" class="search-form" novalidate autocomplete="off">
+      <div class="search-input-wrap search-input-wrap--main">
+        <svg class="search-icon" viewBox="0 0 20 20" width="15" height="15" aria-hidden="true">
+          <path d="M8.5 3a5.5 5.5 0 104.35 8.86l3.64 3.65a.75.75 0 101.06-1.06l-3.65-3.64A5.5 5.5 0 008.5 3zm-4 5.5a4 4 0 118 0 4 4 0 01-8 0z" fill="currentColor"/>
+        </svg>
+        <input type="search" id="champ-recherche" name="q"
+               placeholder="Nom d'entreprise, SIRET ou SIREN (ex. ABIOTECH-MTS, 88329230200014)"
+               maxlength="120" aria-label="Nom d'entreprise, SIRET ou SIREN">
+      </div>
+      <input type="text" id="champ-cp" name="cp" class="search-cp"
+             placeholder="Code postal / ville" maxlength="60" aria-label="Code postal ou ville">
+      <button type="submit" id="btn-search" class="btn-search">Rechercher</button>
+
+      <div class="search-results-anchor">
+        <button type="button" id="btn-results-toggle" class="btn-results-toggle" aria-expanded="false"
+                aria-controls="results-dropdown" hidden>
+          <span id="results-count-label">0 résultat</span>
+          <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
+            <path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </button>
+        <div id="results-dropdown" class="results-dropdown" role="listbox" aria-label="Établissements trouvés" hidden></div>
+      </div>
+
+      <span id="search-status" class="search-status" role="status" aria-live="polite"></span>
+
+      <button type="button" id="btn-hide-search" class="btn-hide-search" title="Masquer la barre de recherche (touche / pour réafficher)">
+        Masquer
+        <svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true">
+          <path d="M4 10l4-4 4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </button>
+    </form>
+  </header>
+
+  <!-- Pastille discrète pour rouvrir la recherche lorsqu'elle est masquée -->
+  <button type="button" id="btn-show-search" class="btn-show-search" hidden
+          title="Afficher la barre de recherche (raccourci /)" aria-label="Afficher la barre de recherche">
+    <svg viewBox="0 0 20 20" width="13" height="13" aria-hidden="true">
+      <path d="M8.5 3a5.5 5.5 0 104.35 8.86l3.64 3.65a.75.75 0 101.06-1.06l-3.65-3.64A5.5 5.5 0 008.5 3zm-4 5.5a4 4 0 118 0 4 4 0 01-8 0z" fill="currentColor"/>
+    </svg>
+    <span>Rechercher</span>
+  </button>
+
+  <!-- Sélecteur compact affiché uniquement en mode intégré (?embed=1) quand plusieurs sites existent -->
+  <div id="embed-picker" class="embed-picker" hidden>
+    <label for="embed-select-row">Établissement :</label>
+    <select id="embed-select-row" class="crm-input crm-select"></select>
+    <span id="embed-status-text" class="embed-status-text"></span>
+  </div>
+
+  <!-- ============================ FICHE PRINCIPALE ============================ -->
+  <main class="crm-page" id="crm-page">
+    <div class="crm-sheet">
+
+      <!-- ================ GROUPE GAUCHE + CENTRE (+ 5 KPI EN BAS) ================ -->
+      <div class="crm-left-group">
+        <div class="crm-top-pair">
+
+          <!-- ---------------- COLONNE 1 : ACHETEUR & DEVIS ---------------- -->
+          <div class="crm-col-buyer">
+
+            <!-- 1. COORDONNÉES ACHETEURS -->
+            <section class="crm-card card-buyers" aria-labelledby="hdr-buyers">
+              <div class="crm-card-head">
+                <h1 id="hdr-buyers">Coordonnées Acheteurs</h1>
+              </div>
+
+              <div class="crm-card-body buyers-grid">
+                <!-- Sous-colonne Société -->
+                <div class="company-col">
+                  <div class="company-top">
+                    <button type="button" id="btn-company-logo" class="company-logo-box"
+                            title="Cliquer pour définir ou modifier le logo de l'entreprise">
+                      <img id="co-logo-img" class="co-logo-img" alt="" hidden>
+                      <span id="co-logo-fallback" class="co-logo-fallback" aria-hidden="true">—</span>
+                    </button>
+
+                    <div class="company-identity">
+                      <h2 id="co-name" class="co-name">RECHERCHEZ UNE ENTREPRISE</h2>
+                      <p id="co-enseigne" class="co-line" hidden></p>
+                      <p id="co-street" class="co-line">—</p>
+                      <p id="co-city" class="co-line">—</p>
+                      <p id="co-country" class="co-line">FRANCE</p>
+                      <span id="co-status" class="status-tag" data-state="neutral">En attente</span>
+                    </div>
+                  </div>
+
+                  <div class="company-meta">
+                    <p class="co-siret-row">
+                      <span class="meta-lbl">SIRET</span>
+                      <span id="co-siret" class="co-siret-val">—</span>
+                      <button type="button" id="btn-copy-siret" class="siret-icon-btn"
+                              title="Copier le SIRET" aria-label="Copier le SIRET" disabled>
+                        <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true">
+                          <circle cx="8" cy="8" r="6.3" fill="none" stroke="currentColor" stroke-width="1.4"/>
+                          <path d="M8 4.4V8l2.5 1.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+                        </svg>
+                      </button>
+                    </p>
+
+                    <div class="co-phone-row">
+                      <button type="button" id="btn-tel-standard" class="link-green">N° tél standard</button>
+                      <a id="co-tel-link" class="link-green co-tel-val" href="#" hidden></a>
+                    </div>
+                    <div id="tel-standard-editor" class="inline-editor" hidden>
+                      <input type="tel" id="input-tel-standard" class="crm-input crm-input--sm"
+                             placeholder="Ex. 04 42 87 00 00" maxlength="20" aria-label="Numéro de téléphone standard">
+                      <button type="button" id="btn-save-tel" class="btn-mini-primary">OK</button>
+                      <button type="button" id="btn-cancel-tel" class="btn-mini-ghost">✕</button>
+                    </div>
+
+                    <p id="co-naf" class="co-naf">NAF &nbsp;—</p>
+                    <p class="co-created"><strong>Date de création :</strong> <span id="co-created">—</span></p>
+                  </div>
+
+                  <div class="company-fields">
+                    <select id="co-effectif" class="crm-input crm-select" aria-label="Tranche d'effectif">
+                      <option value="">Effectif inconnu</option>
+                      <option value="00">0 salarié</option>
+                      <option value="01">1 ou 2 salariés</option>
+                      <option value="02">3 à 5 salariés</option>
+                      <option value="03">6 à 9 salariés</option>
+                      <option value="11">10 à 19 salariés</option>
+                      <option value="12">20 à 49 salariés</option>
+                      <option value="21">50 à 99 salariés</option>
+                      <option value="22">100 à 199 salariés</option>
+                      <option value="31">200 à 249 salariés</option>
+                      <option value="32">250 à 499 salariés</option>
+                      <option value="41">500 à 999 salariés</option>
+                      <option value="42">1 000 à 1 999 salariés</option>
+                      <option value="51">2 000 à 4 999 salariés</option>
+                      <option value="52">5 000 à 9 999 salariés</option>
+                      <option value="53">10 000 salariés et plus</option>
+                    </select>
+
+                    <select id="co-type" class="crm-input crm-select" aria-label="Catégorie d'acheteur">
+                      <option value="Professionnel">Professionnel</option>
+                      <option value="Particulier">Particulier</option>
+                      <option value="Association">Association</option>
+                      <option value="Collectivité / Administration">Collectivité / Administration</option>
+                    </select>
+
+                    <input type="text" id="co-website" class="crm-input" placeholder="Site Web"
+                           maxlength="160" aria-label="Site Web">
+                  </div>
+
+                  <div class="comments-section">
+                    <button type="button" id="btn-comments-history" class="link-blue">Historique commentaires</button>
+
+                    <div id="comments-box" class="comments-box" aria-live="polite">
+                      <p class="comment-empty">Aucun commentaire enregistré.</p>
+                    </div>
+
+                    <button type="button" id="btn-comments-more" class="link-blue link-voir-plus">
+                      <span id="comments-more-label">Voir plus</span>
+                      <svg id="comments-more-icon" viewBox="0 0 14 14" width="11" height="11" aria-hidden="true">
+                        <path d="M3.2 5.2L7 9l3.8-3.8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+                      </svg>
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Sous-colonne Acheteur -->
+                <div class="buyer-col">
+                  <h3 class="buyer-heading">Acheteur</h3>
+
+                  <div class="buyer-fields">
+                    <select id="buyer-civilite" class="crm-input crm-select" aria-label="Civilité">
+                      <option value="Monsieur">Monsieur</option>
+                      <option value="Madame">Madame</option>
+                      <option value="Madame, Monsieur">Madame, Monsieur</option>
+                    </select>
+
+                    <input type="text" id="buyer-prenom" class="crm-input" placeholder="Prénom"
+                           maxlength="60" aria-label="Prénom de l'acheteur">
+
+                    <input type="text" id="buyer-nom" class="crm-input" placeholder="NOM"
+                           maxlength="60" aria-label="Nom de l'acheteur">
+
+                    <input type="text" id="buyer-fonction" class="crm-input" list="fonctions-list"
+                           placeholder="Direction générale -> PDG - DG - Gérant" maxlength="100"
+                           aria-label="Fonction de l'acheteur">
+                    <datalist id="fonctions-list">
+                      <option value="Direction générale -> PDG - DG - Gérant"></option>
+                      <option value="Direction financière -> DAF - Comptabilité"></option>
+                      <option value="Direction technique -> Directeur technique"></option>
+                      <option value="Direction commerciale -> Directeur commercial"></option>
+                      <option value="Services généraux -> Achats - Moyens généraux"></option>
+                      <option value="Exploitation -> Responsable de site"></option>
+                    </datalist>
+
+                    <input type="email" id="buyer-email" class="crm-input" placeholder="Adresse e-mail"
+                           maxlength="120" aria-label="Adresse e-mail">
+                  </div>
+
+                  <div class="buyer-direct-row">
+                    <button type="button" id="btn-edit-mobile" class="link-orange">Ligne directe</button>
+                    <a id="buyer-mobile-link" class="link-orange buyer-mobile-val" href="#" hidden></a>
+                    <button type="button" id="btn-add-mobile-hint" class="link-orange buyer-mobile-placeholder">Renseigner</button>
+                    <svg class="phone-mini-icon" viewBox="0 0 14 20" width="11" height="14" aria-hidden="true">
+                      <rect x="2" y="1" width="10" height="18" rx="1.8" fill="none" stroke="currentColor" stroke-width="1.5"/>
+                      <circle cx="7" cy="16.2" r="0.9" fill="currentColor"/>
+                    </svg>
+                  </div>
+                  <div id="mobile-editor" class="inline-editor" hidden>
+                    <input type="tel" id="input-buyer-mobile" class="crm-input crm-input--sm"
+                           placeholder="Ex. 06.62.84.60.87" maxlength="20" aria-label="Ligne directe">
+                    <button type="button" id="btn-save-mobile" class="btn-mini-primary">OK</button>
+                    <button type="button" id="btn-cancel-mobile" class="btn-mini-ghost">✕</button>
+                  </div>
+
+                  <div class="buyer-links">
+                    <button type="button" id="btn-new-sheet-same" class="link-blue">Créer une nouvelle fiche sur cette société</button>
+                    <button type="button" id="btn-new-sheet-other" class="link-blue">Créer une nouvelle fiche sur une autre société</button>
+                  </div>
+
+                  <div class="buyer-bottom">
+                    <button type="button" id="btn-qualifications" class="link-blue">Historique qualifications</button>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <!-- 2. DEMANDE DE DEVIS -->
+            <section class="crm-card card-quote" aria-labelledby="hdr-quote">
+              <div class="crm-card-head">
+                <h2 id="hdr-quote">Demande de devis</h2>
+              </div>
+
+              <div class="crm-card-body quote-body">
+                <p class="quote-top-line">
+                  ID : <span id="quote-id">—</span>
+                  &nbsp;du <span id="quote-date">—</span>
+                  &nbsp;sur la catégorie <strong id="quote-category">Solutions photovoltaïques</strong>
+                </p>
+
+                <div class="quote-mid-grid">
+                  <div class="quote-links-col">
+                    <button type="button" id="btn-quote-criteria" class="link-blue">Voir les critères</button>
+                    <button type="button" id="btn-quote-history" class="link-blue">Historique de la demande</button>
+                    <span id="quote-origin" class="quote-origin">Demande Hellodevis</span>
+                  </div>
+
+                  <div class="quote-segment-col">
+                    <span id="quote-segment">FSI Installateurs</span>
+                  </div>
+
+                  <div class="quote-advisor-col">
+                    <span class="quote-advisor">Login Conseiller acheteur : <span id="quote-advisor">hellodevis_28</span></span>
+                    <button type="button" id="btn-quote-audio" class="btn-play-red"
+                            title="Synthèse d'appel et qualification de la demande"
+                            aria-label="Ouvrir la note d'appel de la demande">
+                      <svg viewBox="0 0 24 24" width="11" height="11" aria-hidden="true">
+                        <path d="M8 5.5v13l10.5-6.5L8 5.5z" fill="#ffffff"/>
+                      </svg>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="quote-actions">
+                  <button type="button" id="btn-resend-suppliers" class="btn-crm-outline">
+                    Renvoi à l'acheteur des coord. des fournisseurs
+                  </button>
+                  <button type="button" id="btn-bimp-track" class="btn-crm-outline">
+                    Suivi Lead indicateur BIMP
+                  </button>
+                </div>
+              </div>
+            </section>
+          </div>
+
+          <!-- ---------------- COLONNE 2 : LOCALISATION & SATELLITE ---------------- -->
+          <div class="crm-col-geo">
+
+            <!-- 3. LOCALISATION -->
+            <section class="crm-card card-location" aria-labelledby="hdr-location">
+              <div class="crm-card-head">
+                <h2 id="hdr-location">Localisation</h2>
+              </div>
+
+              <div class="crm-card-body location-body">
+                <div class="plan-map-frame">
+                  <div id="map-plan" class="crm-map-canvas" role="application" aria-label="Carte de localisation"></div>
+                  <button type="button" id="btn-expand-map" class="map-expand-btn"
+                          title="Agrandir la carte" aria-label="Agrandir la carte">
+                    <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true">
+                      <path d="M9.5 2.5h4v4M6.5 13.5h-4v-4M13.5 2.5L9.2 6.8M2.5 13.5l4.3-4.3"
+                            fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                  </button>
+                </div>
+
+                <div class="location-meta">
+                  <p id="loc-address">—</p>
+                  <p id="loc-coords" class="loc-coords" title="Cliquer pour copier les coordonnées GPS">—</p>
+                  <p id="loc-altitude">Altitude : —</p>
+                </div>
+              </div>
+            </section>
+
+            <!-- 4. VUE SATELLITE -->
+            <section class="crm-card card-satellite" aria-labelledby="hdr-satellite">
+              <div class="crm-card-head">
+                <h2 id="hdr-satellite">Vue satellite</h2>
+              </div>
+
+              <div class="satellite-frame">
+                <div id="map-satellite" class="crm-map-canvas" role="application" aria-label="Photographie aérienne du site"></div>
+                <div id="sat-empty" class="media-empty" hidden>Vue satellite indisponible</div>
+                <a id="btn-google-earth" class="btn-overlay-blue is-disabled" href="#" target="_blank" rel="noopener noreferrer" aria-disabled="true">
+                  <span>Ouvrir dans Google Earth</span>
+                  <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
+                    <path d="M9.5 2.5h4v4M13.5 2.5L7.5 8.5M12.5 9v4a.5.5 0 01-.5.5H3a.5.5 0 01-.5-.5V4a.5.5 0 01.5-.5h4"
+                          fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+                  </svg>
+                </a>
+              </div>
+            </section>
+          </div>
+        </div>
+
+        <!-- ---------------- BANDEAU DES 5 INDICATEURS (KPI) ---------------- -->
+        <section class="kpi-strip" aria-label="Indicateurs du site">
+          <!-- KPI 1 : Surface bâtiment -->
+          <button type="button" id="kpi-surface" class="kpi-card" title="Cliquer pour ajuster ou voir le détail de la surface">
+            <span class="kpi-title">Surface bâtiment</span>
+            <span class="kpi-center kpi-center--inline">
+              <svg class="kpi-icon" viewBox="0 0 42 42" width="36" height="36" aria-hidden="true">
+                <rect x="4" y="6" width="18" height="32" rx="1.5" fill="#7c4ab6"/>
+                <rect x="22" y="16" width="14" height="22" rx="1.5" fill="#7c4ab6"/>
+                <rect x="8" y="10" width="3.4" height="3.4" fill="#fff"/>
+                <rect x="14.6" y="10" width="3.4" height="3.4" fill="#fff"/>
+                <rect x="8" y="16.5" width="3.4" height="3.4" fill="#fff"/>
+                <rect x="14.6" y="16.5" width="3.4" height="3.4" fill="#fff"/>
+                <rect x="8" y="23" width="3.4" height="3.4" fill="#fff"/>
+                <rect x="14.6" y="23" width="3.4" height="3.4" fill="#fff"/>
+                <rect x="11.2" y="30.5" width="3.8" height="7.5" fill="#fff"/>
+                <rect x="25.5" y="20" width="3.2" height="3.2" fill="#fff"/>
+                <rect x="30.5" y="20" width="3.2" height="3.2" fill="#fff"/>
+                <rect x="25.5" y="26" width="3.2" height="3.2" fill="#fff"/>
+                <rect x="30.5" y="26" width="3.2" height="3.2" fill="#fff"/>
+                <rect x="25.5" y="32" width="3.2" height="3.2" fill="#fff"/>
+                <rect x="30.5" y="32" width="3.2" height="3.2" fill="#fff"/>
+              </svg>
+              <strong id="kpi-surface-val" class="kpi-val kpi-val--purple">—</strong>
+            </span>
+            <span class="kpi-foot">
+              <span id="kpi-surface-sub" class="kpi-sub">Estimé</span>
+            </span>
+          </button>
+
+          <!-- KPI 2 : Potentiel solaire -->
+          <button type="button" id="kpi-solar" class="kpi-card" title="Voir l'estimation du gisement photovoltaïque">
+            <span class="kpi-title">Potentiel solaire</span>
+            <span class="kpi-center kpi-center--inline">
+              <svg class="kpi-icon" viewBox="0 0 44 44" width="38" height="38" aria-hidden="true">
+                <circle cx="22" cy="22" r="10.2" fill="#f59716"/>
+                <g stroke="#f59716" stroke-width="2.8" stroke-linecap="round">
+                  <line x1="22" y1="4" x2="22" y2="8.2"/>
+                  <line x1="22" y1="35.8" x2="22" y2="40"/>
+                  <line x1="4" y1="22" x2="8.2" y2="22"/>
+                  <line x1="35.8" y1="22" x2="40" y2="22"/>
+                  <line x1="9.3" y1="9.3" x2="12.3" y2="12.3"/>
+                  <line x1="31.7" y1="31.7" x2="34.7" y2="34.7"/>
+                  <line x1="34.7" y1="9.3" x2="31.7" y2="12.3"/>
+                  <line x1="12.3" y1="31.7" x2="9.3" y2="34.7"/>
+                </g>
+              </svg>
+              <strong id="kpi-solar-val" class="kpi-val kpi-val--orange">—</strong>
+            </span>
+            <span class="kpi-foot">
+              <span id="kpi-solar-sub" class="kpi-sub">—</span>
+            </span>
+          </button>
+
+          <!-- KPI 3 : Population (nombre d'habitants) -->
+          <div id="kpi-pop" class="kpi-card">
+            <span class="kpi-title">Population</span>
+            <span class="kpi-center">
+              <svg class="kpi-icon" viewBox="0 0 48 42" width="42" height="36" aria-hidden="true">
+                <circle cx="9" cy="15" r="4.8" fill="#7fb0f4"/>
+                <path d="M9 22c-4.4 0-8 2.9-9 6.9-.4 1.4-.5 2.7-.4 4.1h18.8c.1-1.4 0-2.7-.4-4.1-1-4-4.6-6.9-9-6.9z" fill="#7fb0f4"/>
+                <circle cx="39" cy="15" r="4.8" fill="#7fb0f4"/>
+                <path d="M39 22c4.4 0 8 2.9 9 6.9.4 1.4.5 2.7.4 4.1H29.6c-.1-1.4 0-2.7.4-4.1 1-4 4.6-6.9 9-6.9z" fill="#7fb0f4"/>
+                <circle cx="24" cy="10.5" r="6.3" fill="#2f7de1"/>
+                <path d="M24 19c-5.7 0-10.4 3.8-11.8 9-.5 1.8-.7 3.4-.6 5.4h24.8c.1-2-.1-3.6-.6-5.4-1.4-5.2-6.1-9-11.8-9z" fill="#2f7de1"/>
+              </svg>
+            </span>
+            <span class="kpi-foot kpi-foot--stack">
+              <strong id="kpi-pop-val" class="kpi-line-strong">—</strong>
+              <span id="kpi-pop-sub" class="kpi-sub">Nbre d'habitant</span>
+            </span>
+          </div>
+
+          <!-- KPI 4 : Département -->
+          <div id="kpi-dept" class="kpi-card">
+            <span class="kpi-title">Département</span>
+            <span class="kpi-center">
+              <svg class="kpi-icon" viewBox="0 0 48 42" width="42" height="36" aria-hidden="true">
+                <path d="M24 3 45 13H3L24 3z" fill="#f59716"/>
+                <rect x="8" y="15" width="5" height="19" fill="#f59716"/>
+                <rect x="17" y="15" width="5" height="19" fill="#f59716"/>
+                <rect x="26" y="15" width="5" height="19" fill="#f59716"/>
+                <rect x="35" y="15" width="5" height="19" fill="#f59716"/>
+                <rect x="4" y="35" width="40" height="4.5" rx="1.2" fill="#f59716"/>
+              </svg>
+            </span>
+            <span class="kpi-foot kpi-foot--stack">
+              <strong id="kpi-dept-val" class="kpi-line-strong">—</strong>
+              <span id="kpi-dept-sub" class="kpi-sub">—</span>
+            </span>
+          </div>
+
+          <!-- KPI 5 : Région -->
+          <div id="kpi-region" class="kpi-card">
+            <span class="kpi-title">Région</span>
+            <span class="kpi-center">
+              <svg class="kpi-icon" viewBox="0 0 48 42" width="42" height="36" aria-hidden="true">
+                <path d="M4 10 18 6l12 4L44 6v26l-14 4-12-4-14 4z" fill="#63a967"/>
+                <path d="M18 6v26M30 10v26" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round"/>
+              </svg>
+            </span>
+            <span class="kpi-foot kpi-foot--stack">
+              <strong id="kpi-region-val" class="kpi-line-strong">—</strong>
+              <span id="kpi-region-sub" class="kpi-sub">—</span>
+            </span>
+          </div>
+        </section>
+      </div>
+
+      <!-- ================ COLONNE 3 (DROITE) : MÉTÉO, FINANCES, ÉLEC, RUE, CRM ================ -->
+      <div class="crm-col-right">
+
+        <!-- 5. MÉTÉO ACTUELLE -->
+        <section class="crm-card card-weather" aria-labelledby="weather-title">
+          <div class="crm-card-head">
+            <h2 id="weather-title">Météo actuelle</h2>
+          </div>
+
+          <div class="crm-card-body weather-body">
+            <div id="weather-icon" class="weather-icon" aria-hidden="true"></div>
+
+            <div class="weather-center">
+              <div id="weather-temp" class="weather-temp">—</div>
+              <div id="weather-desc" class="weather-desc">En attente</div>
+            </div>
+
+            <dl class="side-kv weather-kv">
+              <div><dt>Vent :</dt><dd id="weather-wind">—</dd></div>
+              <div><dt>Humidité :</dt><dd id="weather-humidity">—</dd></div>
+              <div><dt>Précipitations :</dt><dd id="weather-precip">—</dd></div>
+              <div><dt>MAJ :</dt><dd id="weather-updated">—</dd></div>
+            </dl>
+          </div>
+        </section>
+
+        <!-- 6. NOTE FINANCIÈRE (ESTIMÉE) -->
+        <section class="crm-card card-finance" aria-labelledby="hdr-finance">
+          <div class="crm-card-head">
+            <h2 id="hdr-finance">Note financière (estimée)</h2>
+          </div>
+
+          <div class="crm-card-body finance-body">
+            <div class="finance-left">
+              <div id="finance-gauge" class="finance-gauge" role="img" aria-label="Note financière estimée">
+                <svg class="gauge-svg" viewBox="0 0 160 88" aria-hidden="true">
+                  <defs>
+                    <linearGradient id="crm-gauge-grad" x1="0%" y1="50%" x2="100%" y2="50%">
+                      <stop offset="0%" stop-color="#df433d"/>
+                      <stop offset="24%" stop-color="#e35038"/>
+                      <stop offset="35%" stop-color="#f1b31c"/>
+                      <stop offset="55%" stop-color="#f2bd1e"/>
+                      <stop offset="65%" stop-color="#3ea856"/>
+                      <stop offset="100%" stop-color="#369f4e"/>
+                    </linearGradient>
+                  </defs>
+                  <path d="M 18 78 A 62 62 0 0 1 142 78" fill="none" stroke="#eceff4" stroke-width="10.5"/>
+                  <path id="fin-gauge-arc" d="M 18 78 A 62 62 0 0 1 142 78" pathLength="100"
+                        fill="none" stroke="url(#crm-gauge-grad)" stroke-width="10.5"/>
+                </svg>
+                <div class="gauge-center">
+                  <div class="gauge-score-row">
+                    <strong id="fin-score" class="gauge-score">—</strong>
+                    <span class="gauge-max">/100</span>
+                  </div>
+                  <div id="fin-risk" class="gauge-risk" data-tone="neutral">—</div>
+                </div>
+              </div>
+              <button type="button" id="btn-finance-detail" class="link-blue link-card-foot">Voir le détail financier</button>
+            </div>
+
+            <dl class="side-kv finance-kv">
+              <div><dt>Solvabilité :</dt><dd><strong id="fin-solvency" class="tone-text" data-tone="good">—</strong></dd></div>
+              <div><dt>Tendance :</dt><dd><strong id="fin-trend" class="tone-text" data-tone="good">—</strong> <span id="fin-arrow" class="fin-arrow"></span></dd></div>
+              <div><dt>Dernier bilan :</dt><dd id="fin-year">—</dd></div>
+              <div><dt>Sources :</dt><dd id="fin-sources">—</dd></div>
+            </dl>
+          </div>
+        </section>
+
+        <!-- 7. CONSOMMATION D'ÉLECTRICITÉ (ESTIMÉE) -->
+        <section class="crm-card card-elec" aria-labelledby="hdr-elec">
+          <div class="crm-card-head">
+            <h2 id="hdr-elec">Consommation d'électricité (estimée)</h2>
+          </div>
+
+          <div class="crm-card-body elec-body">
+            <div class="elec-left">
+              <div class="elec-top">
+                <svg class="elec-bolt" viewBox="0 0 28 42" width="24" height="36" aria-hidden="true">
+                  <path d="M16.5 2L4 23h9.2L10.5 40 24 18.2h-9.4L16.5 2z" fill="#68b66b"/>
+                </svg>
+                <div class="elec-numbers">
+                  <p class="elec-primary">
+                    <strong id="elec-month">—</strong> <span class="elec-unit">kWh</span> <span class="elec-per">/ mois</span>
+                  </p>
+                  <p class="elec-secondary">
+                    <strong id="elec-year">—</strong> <span class="elec-unit-sm">kWh / an</span>
+                  </p>
+                  <p id="elec-source" class="elec-source">Estimation sectorielle (NAF × surface)</p>
+                </div>
+              </div>
+              <button type="button" id="btn-elec-detail" class="link-blue link-card-foot">Voir le détail et l'évolution</button>
+            </div>
+
+            <div id="elec-chart" class="elec-chart" role="img" aria-label="Consommation mensuelle estimée de janvier à décembre"></div>
+          </div>
+        </section>
+
+        <!-- 8. VUE DE LA RUE -->
+        <section class="crm-card card-street" aria-labelledby="hdr-street">
+          <div class="crm-card-head">
+            <h2 id="hdr-street">Vue de la rue</h2>
+          </div>
+
+          <div class="street-frame" id="street-frame">
+            <img id="street-img" class="street-img" alt="" hidden>
+            <div id="street-empty" class="street-empty">
+              <svg viewBox="0 0 64 44" width="44" height="30" aria-hidden="true">
+                <rect x="10" y="10" width="22" height="28" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.8"/>
+                <rect x="32" y="17" width="20" height="21" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.8"/>
+                <path d="M4 38h56M15 16h4M23 16h4M15 23h4M23 23h4M37 23h4M44 23h4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+              </svg>
+              <span id="street-empty-text">Recherche d'une vue de rue…</span>
+            </div>
+
+            <button type="button" id="street-prev" class="street-nav street-nav--prev"
+                    aria-label="Vue de rue précédente" hidden>‹</button>
+            <button type="button" id="street-next" class="street-nav street-nav--next"
+                    aria-label="Vue de rue suivante" hidden>›</button>
+            <span id="street-credit" class="street-credit" hidden></span>
+
+            <a id="btn-street-view" class="btn-overlay-white is-disabled" href="#" target="_blank" rel="noopener noreferrer" aria-disabled="true">
+              <span>Ouvrir dans Google Street View</span>
+              <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
+                <path d="M9.5 2.5h4v4M13.5 2.5L7.5 8.5M12.5 9v4a.5.5 0 01-.5.5H3a.5.5 0 01-.5-.5V4a.5.5 0 01.5-.5h4"
+                      fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </a>
+          </div>
+        </section>
+
+        <!-- 9. ACCORDÉONS CRM : RAC / PRELEAD / GÉNÉRATION DE LEAD -->
+        <section class="crm-accordion" data-accordion="rac">
+          <button type="button" class="crm-accordion-head" aria-expanded="false" aria-controls="panel-rac">
+            <span>RAC</span>
+            <span class="crm-accordion-sign" aria-hidden="true">+</span>
+          </button>
+          <div id="panel-rac" class="crm-accordion-body" hidden>
+            <div class="acc-grid">
+              <label class="acc-field">
+                <span>Statut RAC</span>
+                <select id="rac-status" class="crm-input crm-select">
+                  <option value="">À traiter</option>
+                  <option value="Rappel programmé">Rappel programmé</option>
+                  <option value="Contacté — intéressé">Contacté — intéressé</option>
+                  <option value="Injoignable">Injoignable</option>
+                  <option value="Clôturé">Clôturé</option>
+                </select>
+              </label>
+              <label class="acc-field">
+                <span>Date de rappel</span>
+                <input type="datetime-local" id="rac-date" class="crm-input">
+              </label>
+            </div>
+            <label class="acc-field">
+              <span>Note de suivi RAC</span>
+              <input type="text" id="rac-note" class="crm-input" placeholder="Précisions pour le rappel conseiller…" maxlength="200">
+            </label>
+          </div>
+        </section>
+
+        <section class="crm-accordion" data-accordion="prelead">
+          <button type="button" class="crm-accordion-head" aria-expanded="false" aria-controls="panel-prelead">
+            <span>Prelead</span>
+            <span class="crm-accordion-sign" aria-hidden="true">+</span>
+          </button>
+          <div id="panel-prelead" class="crm-accordion-body" hidden>
+            <div class="acc-grid">
+              <label class="acc-field">
+                <span>Occupation du site</span>
+                <select id="prelead-owner" class="crm-input crm-select">
+                  <option value="Propriétaire">Propriétaire</option>
+                  <option value="Locataire avec accord">Locataire avec accord</option>
+                  <option value="Bail commercial">Bail commercial</option>
+                  <option value="À confirmer">À confirmer</option>
+                </select>
+              </label>
+              <label class="acc-field">
+                <span>Échéance projet</span>
+                <select id="prelead-delay" class="crm-input crm-select">
+                  <option value="Moins de 3 mois">Moins de 3 mois</option>
+                  <option value="3 à 6 mois">3 à 6 mois</option>
+                  <option value="6 à 12 mois">6 à 12 mois</option>
+                  <option value="Étude exploratoire">Étude exploratoire</option>
+                </select>
+              </label>
+            </div>
+            <label class="acc-field">
+              <span>Budget / puissance visée</span>
+              <input type="text" id="prelead-budget" class="crm-input" placeholder="Ex. Autoconsommation 100 kWc, toiture bac acier…" maxlength="200">
+            </label>
+          </div>
+        </section>
+
+        <section class="crm-accordion" data-accordion="leadgen">
+          <button type="button" class="crm-accordion-head" aria-expanded="false" aria-controls="panel-leadgen">
+            <span>Génération de lead</span>
+            <span class="crm-accordion-sign" aria-hidden="true">+</span>
+          </button>
+          <div id="panel-leadgen" class="crm-accordion-body" hidden>
+            <div class="acc-grid">
+              <label class="acc-field">
+                <span>Canal d'acquisition</span>
+                <select id="leadgen-channel" class="crm-input crm-select">
+                  <option value="Hellodevis Web">Hellodevis Web</option>
+                  <option value="Campagne SEA">Campagne SEA</option>
+                  <option value="Téléprospection">Téléprospection</option>
+                  <option value="Partenaire">Partenaire</option>
+                </select>
+              </label>
+              <label class="acc-field">
+                <span>Fournisseurs max.</span>
+                <select id="leadgen-max" class="crm-input crm-select">
+                  <option value="3">3 fournisseurs</option>
+                  <option value="4" selected>4 fournisseurs</option>
+                  <option value="5">5 fournisseurs</option>
+                </select>
+              </label>
+            </div>
+          </div>
+        </section>
+
+        <!-- 10. MISE EN RELATION -->
+        <section class="crm-card card-mer" aria-labelledby="hdr-mer">
+          <div class="crm-card-head">
+            <h2 id="hdr-mer">Mise en relation</h2>
+          </div>
+
+          <div class="crm-card-body mer-body">
+            <button type="button" id="btn-mise-en-relation" class="btn-crm-green">
+              Faire une mise en relation
+            </button>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <!-- ============ BARRE DE VALIDATION DU MODE INTÉGRÉ (?embed=1) ============ -->
+    <div id="embed-bar" class="embed-bar" hidden>
+      <div class="embed-bar-text">
+        <strong id="embed-bar-title">Aucune entreprise sélectionnée</strong>
+        <span id="embed-bar-sub" class="embed-bar-sub">Choisissez votre établissement dans la liste.</span>
+      </div>
+      <button type="button" id="btn-embed-select" class="btn-search" disabled>
+        Utiliser cette entreprise
+      </button>
+    </div>
+  </main>
+
+  <!-- ============================ MODALE UNIQUE ============================ -->
+  <div id="crm-modal" class="crm-modal" hidden>
+    <div class="crm-modal-backdrop" data-close-modal></div>
+    <div id="crm-modal-dialog" class="crm-modal-dialog" role="dialog" aria-modal="true" aria-labelledby="crm-modal-title">
+      <div class="crm-modal-head">
+        <h2 id="crm-modal-title">Détail</h2>
+        <button type="button" class="crm-modal-close" data-close-modal aria-label="Fermer">✕</button>
+      </div>
+      <div id="crm-modal-body" class="crm-modal-body"></div>
+    </div>
+  </div>
+
+  <!-- ============================ NOTIFICATIONS ============================ -->
+  <div id="toasts" class="toasts" role="region" aria-label="Notifications"></div>
+
+  <script src="js/boot.js" defer></script>
+  <script src="vendor/leaflet/leaflet.js" defer></script>
+  <script src="vendor/turf/turf.min.js" defer></script>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
